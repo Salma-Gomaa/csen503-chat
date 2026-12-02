@@ -6,6 +6,6 @@
 
 - Yara: Protocol A (SCP/1 over WebSocket) and tests
 
-- Zeina: (role)
+- Zeina: Registration, database, group chat and phone UI
 
 - Zidan: (role)
