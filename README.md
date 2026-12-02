@@ -4,7 +4,7 @@
 
 - Salma: (role)
 
-- Yara: (role)
+- Yara: Protocol A (SCP/1 over WebSocket) and tests
 
 - Zeina: (role)
 
