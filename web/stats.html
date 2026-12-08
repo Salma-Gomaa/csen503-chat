@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- stats.html — live server monitoring page (refreshes every second).
+     Owner: Zidan (monitoring). Open http://<laptop-ip>:8080/stats -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Server statistics</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { font: 15px/1.4 system-ui, sans-serif; margin: 0; padding: 16px; background: #f4f6fa; color: #1c2333; }
+    h1 { font-size: 20px; margin: 0 0 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+    .tile { background: #fff; border-radius: 12px; padding: 12px; box-shadow: 0 1px 3px #0001; }
+    .tile .v { font-size: 26px; font-weight: 700; } .tile .k { font-size: 12px; color: #6b7385; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; margin-top: 14px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e7ef; text-align: left; font-size: 14px; }
+    th { background: #eef2f8; }
+    #err { color: #d93a3a; }
+  </style>
+</head>
+<body>
+  <h1>Server statistics <small id="up" style="color:#6b7385;font-weight:400"></small> <span id="err"></span></h1>
+  <div class="grid" id="tiles"></div>
+  <table>
+    <thead><tr><th>Protocol</th><th>msgs in /s</th><th>bytes in /s</th><th>bytes out /s</th><th>total bytes in</th><th>total bytes out</th><th>msgs received</th></tr></thead>
+    <tbody id="proto"></tbody>
+  </table>
+  <table>
+    <thead><tr><th>User</th><th>Protocol</th><th>IP address</th><th>Connected for</th><th>Frames in/out</th></tr></thead>
+    <tbody id="conns"></tbody>
+  </table>
+  <script>
+    const fmt = (n) => Number(n).toLocaleString();
+    function tile(k, v) { return `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`; }
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    async function refresh() {
+      try {
+        const s = await (await fetch("/api/stats")).json();
+        const c = s.connections, t = s.totals;
+        document.getElementById("err").textContent = "";
+        document.getElementById("up").textContent = `uptime ${Math.round(s.uptime_s)} s`;
+        document.getElementById("tiles").innerHTML = [
+          tile("WebSocket connections", c.ws_connections),
+          tile("HTTP long-poll clients", c.http_clients),
+          tile("Online users", s.online_users.length),
+          tile("Messages stored (this run)", fmt(t.messages_stored)),
+          tile("Messages in database", fmt(s.messages_in_database)),
+          tile("Deliveries pushed", fmt(t.messages_delivered)),
+          tile("Duplicates rejected", fmt(t.duplicates_rejected)),
+          tile("Synced on reconnect", fmt(t.synced_on_reconnect)),
+          tile("Sockets opened / closed", `${t.sockets_opened} / ${t.sockets_closed}`),
+          tile("Protocol errors", t.protocol_errors),
+          tile("Avg processing (ms)", s.processing_ms.avg),
+        ].join("");
+        document.getElementById("proto").innerHTML = ["ws", "http"].map((p) => `<tr>
+          <td>${p === "ws" ? "A: SCP/1 over WebSocket" : "B: HTTP long-polling"}</td>
+          <td>${s.rates[p].msgs_in_per_s}</td><td>${fmt(s.rates[p].bytes_in_per_s)}</td><td>${fmt(s.rates[p].bytes_out_per_s)}</td>
+          <td>${fmt(s.bytes.in[p])}</td><td>${fmt(s.bytes.out[p])}</td><td>${fmt(s.messages_in_by_protocol[p])}</td></tr>`).join("");
+        const rows = c.ws_details.map((d) => `<tr><td>${esc(d.user)}</td><td>${esc(d.protocol)}</td><td>${esc(d.ip)}</td>
+          <td>${Math.round(d.connected_for_s)} s</td><td>${d.frames_in} / ${d.frames_out}</td></tr>`)
+          .concat(c.http_users.map((u) => `<tr><td>${esc(u)}</td><td>HTTP long-polling</td><td>—</td><td>—</td><td>—</td></tr>`));
+        document.getElementById("conns").innerHTML = rows.join("") || `<tr><td colspan="5">No clients connected</td></tr>`;
+      } catch (e) {
+        document.getElementById("err").textContent = "(server unreachable)";
+      }
+    }
+    refresh();
+    setInterval(refresh, 1000);
+  </script>
+</body>
+</html>
