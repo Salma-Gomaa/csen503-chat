@@ -83,6 +83,7 @@
 - Dead links: A uses PING/PONG and the WebSocket heartbeat. B has no connection to watch: every request calls `touch_http`, which records the time of the user's last sign of life. A user counts as online only while that was within the last 35 s, and a background job re-checks every 2 s, so a phone that stops polling disappears from the online list.
 - Trade-off: A pushes messages instantly over one connection and has less overhead per message. B works anywhere plain HTTP works, but every message costs a full request and the client must keep re-polling. Section 10 compares the measured latency of the two.
 - Same core: both go through the same hub, so a phone on A and a phone on B can chat together.
+- Summary: in our benchmark (same laptop, 100 messages each) A averaged 1.79 ms and B averaged 2.12 ms, likely because A pushes over an open connection while B needs a woken long-poll, a full HTTP response and a new request. See section 10.
 
 ## 8. Additional feature 1: Registration and persistent storage
 _TODO (Zeina)_
