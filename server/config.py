@@ -22,11 +22,11 @@ class Config:
     db_path: str = "chat.db"          # SQLite file (created automatically)
 
     # --- Protocol B (HTTP long-polling) -------------------------------------
-    long_poll_timeout: float = 25.0   # seconds the server holds an empty poll
-    http_presence_window: float = 35.0  # HTTP user counts as "online" this long after a poll
+    long_poll_timeout: float = 6.0   # seconds the server holds an empty poll
+    http_presence_window: float = 9.0  # HTTP user counts as "online" this long after a poll
 
     # --- Protocol A (WebSocket / SCP) ---------------------------------------
-    ws_heartbeat: float = 20.0        # aiohttp sends a WebSocket ping every N s;
+    ws_heartbeat: float = 5.0        # aiohttp sends a WebSocket ping every N s;
                                       # a dead phone (no pong) is closed automatically
     ws_max_frame_bytes: int = 64 * 1024
 
