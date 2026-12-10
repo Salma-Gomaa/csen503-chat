@@ -91,7 +91,22 @@ _TODO (Zeina)_
 _TODO (Zeina)_
 
 ## 10. Performance evaluation
-_TODO (Zidan)_
+**Metric: latency of Protocol A (SCP/1 over WebSocket) vs Protocol B (HTTP long-polling)**
+- Setup: tools/bench.py, one sender and one recipient (2 users), n = 100 messages per test, message size 7-8 characters ("bench 0" to "bench 99"), sent one at a time. Latency = time from the sender sending until the recipient receives the message, measured in one program so both share one clock. The receiver is checked in a loop with a 0.5 ms sleep, so each value can be slightly too high.
+- Distance: the server and both benchmark clients ran on the same laptop (192.168.1.4), so no Wi-Fi hop is in the path. The numbers show the cost of the protocols and the server, not of the network.
+- Raw results: docs/benchmark_results.md (run with: python tools/bench.py).
+
+| Sender -> recipient | n | avg ms | p50 ms | p95 ms | max ms |
+|---|---|---|---|---|---|
+| A (WebSocket) -> A (WebSocket) | 100 | 1.79 | 1.91 | 2.44 | 2.80 |
+| B (HTTP long-poll) -> B (HTTP long-poll) | 100 | 2.12 | 2.17 | 3.09 | 4.54 |
+| A (WebSocket) -> B (HTTP long-poll) | 100 | 2.22 | 2.27 | 2.71 | 3.21 |
+| B (HTTP long-poll) -> A (WebSocket) | 100 | 1.87 | 1.97 | 2.30 | 5.42 |
+
+- A to A is the fastest at 1.79 ms on average. B to B is about 0.3 ms (roughly 18%) slower, and its p95 is higher (3.09 vs 2.44 ms).
+- The receiving protocol matters most: both tests where the recipient uses WebSocket are about 1.8-1.9 ms, and both where it uses HTTP are about 2.1-2.2 ms. The sending protocol changes little.
+- Likely reason: a WebSocket recipient gets the message pushed on its open connection. An HTTP recipient has a held request that the hub must wake (asyncio.Event), the server then builds a full HTTP response, and the client has to send a new poll. We did not measure this split separately.
+- Both protocols deliver in under 6 ms in every sample, so on a local network a chat feels instant on either. On real phones over Wi-Fi the absolute values will be higher, and B's extra request per message should matter more.
 
 ## 11. Testing
 - tests/test_system.py starts its own private server and runs 22 end-to-end checks in about 5 seconds (run: python tests/test_system.py; result: ALL TESTS PASSED 22/22).
