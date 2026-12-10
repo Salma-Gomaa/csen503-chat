@@ -53,7 +53,7 @@ class Hub:
 
     # ================================================================ presence
     def online_users(self) -> list[str]:
-        """Users with an open WebSocket OR an HTTP poll in the last 35 s."""
+        """Users with an open WebSocket OR an HTTP request in the last 9 s."""
         now = time.time()
         online = {u for u, s in self.ws_clients.items() if s}
         online |= {u for u, t in self.http_last_seen.items()
