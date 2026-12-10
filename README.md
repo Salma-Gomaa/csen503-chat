@@ -57,30 +57,30 @@
 - Reliability: the phone keeps a message until its ACK arrives and resends it with the same Msg-Id, so a retry is never delivered twice. PING/PONG measures round-trip time and lets the phone notice a dead link and reconnect, and the server's WebSocket heartbeat drops phones that disappear without closing.
 
 ## 6. Protocol B: HTTP long-polling
-- What it is: a REST/JSON messaging API over plain HTTP. It is stateless: no socket stays open between requests, and every request carries the login token in the header Authorization: Bearer <token>.
+- What it is: a REST/JSON messaging API over plain HTTP. It is stateless: no socket stays open between requests, and every request carries the login token in the header `Authorization: Bearer <token>`.
 - Format: JSON bodies, HTTP methods and HTTP status codes (200, 201, 400, 401, 403, 404).
-- Sending: POST /api/messages with the body {"cid", "to": {"kind", "id"}, "body"}. The cid is a unique id made by the client, "to" says whether the target is a user or a group, and "body" is the chat text. The server stores the message in SQLite first and delivers it after, so it is never lost.
-- Send replies: 201 with {"message": {...}, "duplicate": false} when the message is new. 200 with {"message": {...}, "duplicate": true} when the same cid is sent again, so a retry is never delivered twice.
-- Receiving: GET /api/updates?after=<seq>&timeout=25&uv=&gv=&pv=. The server cannot push, so it holds the request open (up to 25 s) until something arrives, then answers. The client immediately asks again. This is long-polling.
-- Reply to /api/updates: 200 with {"messages": [...], "online": [...], "versions": {...}}. If nothing arrives before the timeout, the messages list is empty and the client simply asks again.
-- How the hold works: wait_for_updates in hub.py registers an asyncio.Event for the user and waits on it (up to the timeout). When a message arrives for that user, or the users, groups or presence lists change, the hub sets the event and the held request answers immediately. The event is registered before the server checks for messages, so a message arriving in between cannot be missed.
-- after=<seq>: the highest seq the client already has. A client that was offline gets everything it missed in order, so nothing is lost. If messages are already waiting, the server answers at once without holding.
+- Sending: `POST /api/messages` with the body `{"cid", "to": {"kind", "id"}, "body"}`. The cid is a unique id made by the client, "to" says whether the target is a user or a group, and "body" is the chat text. The server stores the message in SQLite first and delivers it after, so it is never lost.
+- Send replies: 201 with `{"message": {...}, "duplicate": false}` when the message is new. 200 with `{"message": {...}, "duplicate": true}` when the same cid is sent again, so a retry is never delivered twice.
+- Receiving: `GET /api/updates?after=<seq>&timeout=25&uv=&gv=&pv=`. The server cannot push, so it holds the request open (up to 25 s) until something arrives, then answers. The client immediately asks again. This is long-polling.
+- Reply to /api/updates: 200 with `{"messages": [...], "online": [...], "versions": {...}}`. If nothing arrives before the timeout, the messages list is empty and the client simply asks again.
+- How the hold works: `wait_for_updates` in hub.py registers an asyncio.Event for the user and waits on it (up to the timeout). When a message arrives for that user, or the users, groups or presence lists change, the hub sets the event and the held request answers immediately. The event is registered before the server checks for messages, so a message arriving in between cannot be missed.
+- `after=<seq>`: the highest seq the client already has. A client that was offline gets everything it missed in order, so nothing is lost. If messages are already waiting, the server answers at once without holding.
 - uv / gv / pv: the versions of the users, groups and presence lists the client already has. If they differ from the server's, the server answers immediately so the client can refresh its lists.
-- Presence: every POST and every poll marks the user as online (touch_http). A user counts as online for 35 s after their last request.
+- Presence: every POST and every poll marks the user as online (`touch_http`). A user counts as online for 35 s after their last request.
 - Errors: 400 for a bad request, 401 for a missing or wrong token, 403 if the sender is not a member of the group, 404 for an unknown user. Each comes back as an HTTP error with a JSON error code and message.
 - Same core: both endpoints call the same hub as Protocol A, so users on A and B can chat together.
 - Metrics: server/metrics.py counts connections, messages and bytes per protocol, and /stats shows msgs/s and bytes/s averaged over the last 10 s.
 
 ## 7. Protocol A vs Protocol B: how they differ
-- Connection: A keeps one WebSocket open (ws://<ip>:8080/ws). B has no connection between requests; every request is separate (stateless).
-- Direction: A is server push, so the server sends MSG the moment a message arrives. B is client pull: the client asks GET /api/updates and the server holds the request open (up to 25 s) until something arrives (long-polling).
+- Connection: A keeps one WebSocket open (`ws://<ip>:8080/ws`). B has no connection between requests; every request is separate (stateless).
+- Direction: A is server push, so the server sends MSG the moment a message arrives. B is client pull: the client asks `GET /api/updates` and the server holds the request open (up to 25 s) until something arrives (long-polling).
 - Format: A uses SCP/1 text frames (start line, headers, body) with Content-Length counted in bytes. B uses JSON bodies, HTTP methods and HTTP status codes.
-- Identity: A sends the token once in HELLO. B sends the token in every request (Authorization: Bearer <token>).
-- Sending: A sends SEND and waits for an ACK. B sends POST /api/messages and the reply is the confirmation (201).
-- Duplicates: A uses Msg-Id, B uses cid. In both, a retry with the same id is stored once; B answers 201 for a new message and 200 with duplicate: true for a retry. The database enforces UNIQUE(sender, cid) for both.
-- Catching up: A sends Last-Seq in HELLO, then the server sends the missed MSGs and SYNCED. B sends after=<seq> on its next poll and gets the missed messages in the reply.
+- Identity: A sends the token once in HELLO. B sends the token in every request (`Authorization: Bearer <token>`).
+- Sending: A sends SEND and waits for an ACK. B sends `POST /api/messages` and the reply is the confirmation (201).
+- Duplicates: A uses Msg-Id, B uses cid. In both, a retry with the same id is stored once; B answers 201 for a new message and 200 with `duplicate: true` for a retry. The database enforces UNIQUE(sender, cid) for both.
+- Catching up: A sends Last-Seq in HELLO, then the server sends the missed MSGs and SYNCED. B sends `after=<seq>` on its next poll and gets the missed messages in the reply.
 - Lists (users, groups, online): A receives PRESENCE and UPDATE pushes. B sends the versions it has (uv, gv, pv) and the server answers right away if they differ.
-- Dead links: A uses PING/PONG and the WebSocket heartbeat. B has no connection to watch: every request calls touch_http, which records the time of the user's last sign of life. A user counts as online only while that was within the last 35 s, and a background job re-checks every 2 s, so a phone that stops polling disappears from the online list.
+- Dead links: A uses PING/PONG and the WebSocket heartbeat. B has no connection to watch: every request calls `touch_http`, which records the time of the user's last sign of life. A user counts as online only while that was within the last 35 s, and a background job re-checks every 2 s, so a phone that stops polling disappears from the online list.
 - Trade-off: A pushes messages instantly over one connection and has less overhead per message. B works anywhere plain HTTP works, but every message costs a full request and the client must keep re-polling. Section 10 compares the measured latency of the two.
 - Same core: both go through the same hub, so a phone on A and a phone on B can chat together.
 
@@ -94,7 +94,7 @@ _TODO (Zeina)_
 **Metric: latency of Protocol A (SCP/1 over WebSocket) vs Protocol B (HTTP long-polling)**
 - Setup: tools/bench.py, one sender and one recipient (2 users), n = 100 messages per test, message size 7-8 characters ("bench 0" to "bench 99"), sent one at a time. Latency = time from the sender sending until the recipient receives the message, measured in one program so both share one clock. The receiver is checked in a loop with a 0.5 ms sleep, so each value can be slightly too high.
 - Distance: the server and both benchmark clients ran on the same laptop (192.168.1.4), so no Wi-Fi hop is in the path. The numbers show the cost of the protocols and the server, not of the network.
-- Raw results: docs/benchmark_results.md (run with: python tools/bench.py).
+- Raw results: docs/benchmark_results.md (run with: `python tools/bench.py`).
 
 | Sender -> recipient | n | avg ms | p50 ms | p95 ms | max ms |
 |---|---|---|---|---|---|
