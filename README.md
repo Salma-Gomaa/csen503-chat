@@ -86,22 +86,20 @@
 - Summary: in our benchmark (same laptop, 100 messages each) A averaged 1.79 ms and B averaged 2.12 ms, likely because A pushes over an open connection while B needs a woken long-poll, a full HTTP response and a new request. See section 10.
 
 ## 8. Additional feature 1: Registration and persistent storage
-- Why: without accounts anyone could pretend to be anyone, and a server restart would lose every chat. Registration gives each phone a fixed identity, and SQLite keeps everything on the laptop's disk.
-- Registering (POST /api/register): the username is turned into lower case and must be 3 to 20 letters, digits or underscores, and the password needs at least 4 characters. A taken username gets 409 and an invalid one gets 400. A wrong login (POST /api/login) gets 401 with the same message whether or not the user exists.
-- Passwords are never stored. auth.py keeps only PBKDF2-SHA256 of the password, with a random 16-byte salt and 100,000 iterations, and compares hashes with hmac.compare_digest (constant time).
-- Tokens: after register or login the server returns a random token (secrets.token_urlsafe). The phone sends it with every request: the Authorization: Bearer header on HTTP, or the Token header of HELLO on SCP/1. Tokens live in the sessions table, so phones stay logged in after a server restart, and logging out deletes the token.
-- Storage (database.py): one SQLite file (chat.db by default) in WAL mode, with five tables: users, sessions, chat_groups, group_members and messages. Every message gets a global seq number, and UNIQUE(sender, cid) rejects a resent copy.
-- Full history on any device: a phone that logs in starts from seq 0 and receives every message it is allowed to see (its own, DMs to it, and its groups'), so the same chats appear on a second phone. messages_since() in database.py does this filtering.
-- When someone registers, everyone online is told (UPDATE What: users on SCP/1, a new versions.users number on HTTP), so the new contact appears without a refresh.
-- Known limits: no password change or reset; tokens never expire; no limit on login attempts; and because we use plain HTTP rather than HTTPS, the password crosses the Wi-Fi unencrypted. That is acceptable on our own hotspot, not on a public network.
+- What: each phone gets a fixed identity, and SQLite keeps every chat on the laptop's disk, so a server restart loses nothing.
+- Register and login: usernames are 3 to 20 lowercase letters, digits or underscores, and passwords need at least 4 characters. A taken name is refused, and a wrong login gives the same error whether or not the user exists.
+- Passwords are never stored: auth.py keeps only a salted PBKDF2-SHA256 hash (100,000 iterations).
+- Login returns a random token sent with every request; tokens are stored, so phones stay logged in after a restart.
+- Storage: one SQLite file, five tables (users, sessions, chat_groups, group_members, messages); each message gets a global seq.
+- Full history on any device: a phone that logs in asks for everything after seq 0 and receives only what it may see (its own messages, its DMs and its groups).
+- Known limits: no password reset, tokens never expire, login attempts are not limited, and plain HTTP means passwords cross the Wi-Fi unencrypted.
+
 ## 9. Additional feature 2: Group chat
-- Creating a group: the "+ New group" button sends POST /api/groups with a name (1 to 40 characters) and a list of members. Every member must be a registered user (otherwise 404), and the creator is always added. The server answers 201 with the group's id, name and members.
-- Storage: chat_groups has one row per group and group_members one row per (group, user) pair. That pair is the primary key, so nobody can be in a group twice.
-- Members find out immediately: hub.groups_changed() sends UPDATE What: groups to their WebSocket phones and raises versions.groups for HTTP phones, which then reload GET /api/groups. That endpoint returns only the groups you belong to.
-- Sending: a group message is addressed To: group:<id> (SCP/1) or to: {kind: "group", id} (HTTP). The hub checks that the sender is a member (otherwise not_member, 403 on HTTP), stores the message once, then delivers it at the same time to every member's connected phones, on either protocol. Offline members get it when they reconnect.
-- One stored copy: messages_since() returns the same row to every member, so a member who logs in on a new phone also sees the group's full history.
-- In the app each group has its own chat log (key g:<id>), shows who sent each message, and has an unread badge, just like a DM.
-- Known limits: members are fixed when the group is created, so there is no adding or removing members, leaving, renaming or deleting a group. Two groups can have the same name; they are told apart by id.
+- Creating: "+ New group" sends a name (1 to 40 characters) and a member list. Every member must be a registered user, and the creator is always added.
+- Storage: one row per group, plus one row per (group, user) pair. That pair is the primary key, so nobody is in a group twice.
+- Main design decision: a group message is stored once, then delivered in parallel to every member's connected phones on either protocol. Offline members get it when they reconnect, and a member on a new phone sees the full group history.
+- Only members can post. New groups appear for their members at once, and users only see their own groups.
+- Known limits: members are fixed at creation (no adding, removing, leaving, renaming or deleting), and two groups can share a name.
 ## 10. Performance evaluation
 **Metric: latency of Protocol A (SCP/1 over WebSocket) vs Protocol B (HTTP long-polling)**
 - Setup: tools/bench.py, one sender and one recipient (2 users), n = 100 messages per test, message size 7-8 characters ("bench 0" to "bench 99"), sent one at a time. Latency = time from the sender sending until the recipient receives the message, measured in one program so both share one clock. The receiver is checked in a loop with a 0.5 ms sleep, so each value can be slightly too high.
