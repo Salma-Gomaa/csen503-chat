@@ -152,8 +152,8 @@ const handlers = {
 // ---------------------------------------------------------------- sending
 function sendMessage() {
   const input = $("text");
-  const body = input.value.trim();
-  if (!body || !S.active) return;
+  const body = input.value;                // sent exactly as typed (spaces, new lines, \n, quotes...)
+  if (!body.trim() || !S.active) return;   // but never send an empty message
   input.value = "";
   const item = { cid: newCid(), to: toOf(S.active), body, createdAt: Date.now(), lastTry: 0 };
   S.outbox.push(item);
@@ -342,8 +342,11 @@ $("btn-login").onclick = () => doAuth("login");
 $("btn-register").onclick = () => doAuth("register");
 $("password").addEventListener("keydown", (e) => { if (e.key === "Enter") doAuth("login"); });
 $("btn-send").onclick = sendMessage;
+// Laptop: Enter sends, Shift+Enter adds a new line.
+// Phone (touch screen): Enter adds a new line, and the Send button sends.
+const IS_TOUCH = window.matchMedia("(pointer: coarse)").matches;
 $("text").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  if (e.key === "Enter" && !e.shiftKey && !IS_TOUCH) { e.preventDefault(); sendMessage(); }
 });
 $("btn-back").onclick = () => { document.body.classList.remove("show-chat"); S.active = null; render(); };
 $("btn-logout").onclick = logout;
