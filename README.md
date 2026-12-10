@@ -12,9 +12,6 @@
 - Two application-layer protocols run side by side: A, our own SCP/1 over WebSocket, and B, HTTP long-polling. Both use the same core, so A and B phones chat together.
 - Additional features: registration with persistent SQLite storage, and group chat. Live metrics are at /stats.
 
-<<<<<<< HEAD
-<!-- Yara: in README.md, replace the text UNDER each heading below with the text under the same heading here. Do not change the heading lines themselves. -->
-=======
 ## 2. How to run
 - Python 3.10+, then once: `pip install -r requirements.txt`. Put the laptop and all phones on the same phone hotspot (university Wi-Fi often blocks device-to-device traffic).
 - `python run_server.py` prints the phone URL (e.g. http://172.20.10.2:8080), a QR code and the /stats link. Scan, then register or log in.
@@ -32,7 +29,7 @@
 - No loss: every message is stored in SQLite before delivery, and a reconnecting client asks for everything after its last seq.
 - No duplication: each message carries a client id (cid / Msg-Id) that is reused on retries, and UNIQUE(sender, cid) stores it once.
 - Fan-out runs in parallel (asyncio.gather), and a failed send closes only that socket. A vanished phone (airplane mode) is dropped by the WebSocket heartbeat (5 s) or 9 s after its last HTTP poll, so the count falls within about 10 s.
->>>>>>> origin/main
+
 ## 5. Protocol A: SCP/1 over WebSocket
 - Our own text protocol; each frame is one WebSocket text frame on one long-lived TCP connection (ws://<ip>:8080/ws).
 - Format (like HTTP and SMTP): a start line `SCP/1 <COMMAND>`, `Name: value` headers, an empty line, then the body. Example: `SCP/1 SEND` / `Msg-Id: 6f1c…` / `To: user:zeina` / `Content-Length: 5` / empty line / `hello`.
