@@ -38,23 +38,13 @@
 - Delivery to all recipients of a message happens in parallel with asyncio.gather, and a failed send only closes that one socket.
 - Dead connections: closing a tab ends the socket immediately, but a phone that disappears (airplane mode) is only noticed through the WebSocket heartbeat, so the heartbeat interval decides how fast the connection count drops.
 
+<!-- Yara: in README.md, replace the text UNDER each heading below with the text under the same heading here. Do not change the heading lines themselves. -->
 ## 5. Protocol A: SCP/1 over WebSocket
-- What it is: SCP/1 (Simple Chat Protocol) is a text protocol we designed ourselves. Every SCP/1 frame travels inside a WebSocket text frame over a single TCP connection that stays open (ws://<ip>:8080/ws).
-- Frame format (modelled on HTTP and SMTP): a start line "SCP/1 <COMMAND>", then "Name: value" header lines, an empty line, and the body (the chat text). Example:
-
-      SCP/1 SEND
-      Msg-Id: 6f1c...
-      To: user:zeina
-      Content-Length: 5
-
-      hello
-
-- Commands the phone sends: HELLO (login, carries Token and Last-Seq = the highest message number it already has), SEND (a chat message), PING, BYE.
-- Commands the server sends: WELCOME (login OK), MSG (a message for you), ACK (your message was saved), SYNCED (all missed messages were sent), PRESENCE (who is online), UPDATE (the user or group list changed), PONG, ERROR.
-- Headers: Msg-Id = unique message id (stops duplicates); To = user:<name> or group:<id>; Content-Length = body size in UTF-8 bytes, not characters (Arabic letters take 2 bytes, emoji 4); Seq = global order number; From = sender; Ts = timestamp; Code = error code.
-- Validation (server/scp.py): the start line must name a known command, Content-Length must be present and equal the real body size, and headers may not contain line breaks. A broken frame gets an ERROR reply, and the connection stays open.
-- Flow: HELLO → WELCOME → every missed MSG → SYNCED. After that, each SEND is answered with an ACK, and every recipient gets a MSG straight away.
-- Reliability: the phone keeps a message until its ACK arrives and resends it with the same Msg-Id, so a retry is never delivered twice. PING/PONG measures round-trip time and lets the phone notice a dead link and reconnect, and the server's WebSocket heartbeat drops phones that disappear without closing.
+- Our own text protocol; each frame is one WebSocket text frame on one long-lived TCP connection (ws://<ip>:8080/ws).
+- Format (like HTTP and SMTP): a start line `SCP/1 <COMMAND>`, `Name: value` headers, an empty line, then the body. Example: `SCP/1 SEND` / `Msg-Id: 6f1c…` / `To: user:zeina` / `Content-Length: 5` / empty line / `hello`.
+- Phone to server: HELLO (Token, Last-Seq), SEND (Msg-Id, To), PING, BYE. Server to phone: WELCOME, MSG (Seq, Msg-Id, From, To, Ts), ACK, SYNCED, PRESENCE, UPDATE, PONG, ERROR (Code).
+- Content-Length counts UTF-8 bytes, not characters (Arabic letters take 2, emoji 4). scp.py answers an unknown command, a missing or wrong Content-Length, or a line break in a header with ERROR, and the connection stays open.
+- Flow: HELLO, WELCOME, missed MSGs, SYNCED; then each SEND gets an ACK and each recipient a MSG. Unacknowledged messages are resent with the same Msg-Id; PING/PONG measures RTT and detects a dead link, and the phone reconnects.
 
 ## 6. Protocol B: HTTP long-polling
 - What it is: a REST/JSON messaging API over plain HTTP. It is stateless: no socket stays open between requests, and every request carries the login token in the header `Authorization: Bearer <token>`.
@@ -119,10 +109,5 @@
 - Both protocols deliver in under 6 ms in every sample, so on a local network a chat feels instant on either. On real phones over Wi-Fi the absolute values will be higher, and B's extra request per message should matter more.
 
 ## 11. Testing
-- tests/test_system.py starts its own private server and runs 22 end-to-end checks in about 5 seconds (run: python tests/test_system.py; result: ALL TESTS PASSED 22/22).
-- What it proves: registration and login (wrong password and duplicate username rejected); messages work WS→WS, HTTP→WS and WS→HTTP with UTF-8 intact; a DM reaches only its recipient; a group message reaches all 4 members exactly once.
-- No duplication: a retried Msg-Id (WebSocket) or cid (HTTP, answered 201 then 200) is stored and delivered only once.
-- No loss: a reconnecting client gets exactly its 3 missed messages, in order, and an HTTP client syncs missed messages on its first poll.
-- Graceful close: after one socket is killed, the server notices it and the other clients keep chatting.
-- Robustness: 4 malformed SCP/1 frames each get an ERROR and the connection keeps working; an unknown recipient is rejected.
-- Load: 10 clients each sending 10 messages at once, and every member gets all 100 with no duplicates; the /stats endpoint reports rates, bytes and totals.
+- `tests/test_system.py` runs 22 end-to-end checks on a private server in about 5 s (22/22 pass): login rules, A-to-B and B-to-A messages with UTF-8 intact, DMs only to their recipient, group messages once to every member.
+- Also: retries stored once, missed messages synced in order, a killed socket not disturbing others, malformed SCP/1 frames answered with ERROR, and 100 simultaneous messages from 10 clients all arriving.
