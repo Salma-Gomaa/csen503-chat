@@ -8,7 +8,7 @@ How it differs from Protocol A (SCP/1 over WebSocket)
   * Format = JSON bodies + HTTP methods + HTTP status codes
     (201 Created, 200 OK, 400/401/403/404 errors).
   * The server cannot "push": the client asks GET /api/updates and the server
-    HOLDS the request open (up to 25 s) until something arrives = long-polling.
+    HOLDS the request open (up to 6 s) until something arrives = long-polling.
 
 Endpoints
   POST /api/messages            body {"cid", "to": {"kind","id"}, "body"}
@@ -53,8 +53,6 @@ async def get_updates(request: web.Request) -> web.Response:
             "presence": _int(q.get("pv"), None)}
 
     messages = await hub.wait_for_updates(user, after, seen, timeout)
-
-    hub.touch_http(user)               # still alive after waiting
     return web.json_response({
         "messages": messages,
         "online": hub.online_users(),

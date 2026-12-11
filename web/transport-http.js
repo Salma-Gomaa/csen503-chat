@@ -4,7 +4,7 @@
 // Same interface as transport-ws.js (start / send / stop + handlers).
 //  * Sending   = POST /api/messages  (the HTTP response IS the acknowledgement)
 //  * Receiving = a loop of GET /api/updates?after=<lastSeq>. The server holds
-//    each request open up to 25 s and answers as soon as something arrives.
+//    each request open (up to 6 s, set in server/config.py) and answers as soon as something arrives.
 
 const POLL_TIMEOUT_S = 25;
 const MAX_BACKOFF_MS = 5000;

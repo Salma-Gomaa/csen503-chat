@@ -31,7 +31,7 @@
 - Fan-out runs in parallel (asyncio.gather), and a failed send closes only that socket. A vanished phone (airplane mode) is dropped by the WebSocket heartbeat (5 s) or 9 s after its last HTTP poll, so the count falls within about 10 s.
 
 ## 5. Protocol A: SCP/1 over WebSocket
-- Our own text protocol; each frame is one WebSocket text frame on one long-lived TCP connection (ws://<ip>:8080/ws).
+- Our own text protocol; each frame is one WebSocket text frame on one long-lived TCP connection `ws://<ip>:8080/ws`.
 - Format (like HTTP and SMTP): a start line `SCP/1 <COMMAND>`, `Name: value` headers, an empty line, then the body. Example: `SCP/1 SEND` / `Msg-Id: 6f1c…` / `To: user:zeina` / `Content-Length: 5` / empty line / `hello`.
 - Phone to server: HELLO (Token, Last-Seq), SEND (Msg-Id, To), PING, BYE. Server to phone: WELCOME, MSG (Seq, Msg-Id, From, To, Ts), ACK, SYNCED, PRESENCE, UPDATE, PONG, ERROR (Code).
 - Content-Length counts UTF-8 bytes, not characters (Arabic letters take 2, emoji 4). scp.py answers an unknown command, a missing or wrong Content-Length, or a line break in a header with ERROR, and the connection stays open.
@@ -72,17 +72,23 @@
 - Main design decision: a group message is stored once, then delivered in parallel to every member's connected phones on either protocol. Offline members get it when they reconnect, and a member on a new phone sees the full group history.
 - Only members can post. New groups appear for their members at once, and users only see their own groups.
 - Known limits: members are fixed at creation (no adding, removing, leaving, renaming or deleting), and two groups can share a name.
+
 ## 10. Performance evaluation
 - Method (all three): tools/bench.py, server and clients on the same laptop (no Wi-Fi hop: this measures protocol and server cost), 7-8 character messages sent one at a time, latency = receive minus send time in one program (one clock). Raw output: docs/benchmark_results.md.
+
 **Metric 1: protocol comparison (2 users, 100 messages per row)**
+
 | Sender to recipient | avg ms | p95 ms |
 |---|---|---|
 | A to A | 1.79 | 2.44 |
 | B to B | 2.12 | 3.09 |
 | A to B | 2.22 | 2.71 |
 | B to A | 1.87 | 2.30 |
+
 - Why: the recipient's protocol decides. Pushing on an open WebSocket is about 0.3 ms faster than waking a held HTTP poll, building a full HTTP response and waiting for the next poll.
+
 **Metric 2: scalability (one sender to a group of N clients on A, 30 messages per size; throughput = every client sends 10 at once)**
+
 | Clients | fan-out avg ms | p95 ms | throughput msg/s |
 |---|---|---|---|
 | 2 | 1.76 | 2.19 | 468 |
@@ -90,12 +96,16 @@
 | 10 | 2.33 | 3.70 | 529 |
 | 25 | 2.77 | 3.24 | 476 |
 | 50 | 3.66 | 4.15 | 396 |
+
 - Why: with 25 times more clients the last member waits only about twice as long, because sends run in parallel. Throughput falls after 5 clients because each message is written to more members (at 50 clients, 396 msg/s is about 19,800 deliveries per second) on one event loop.
+
 **Metric 3: additional feature, direct vs group message (A, 100 messages per row)**
+
 | Message type | avg ms | p95 ms |
 |---|---|---|
 | Direct (2 users) | 1.82 | 2.21 |
 | Group (4 members) | 1.95 | 2.27 |
+
 - Why: a group message is stored once and pushed to the members in parallel, so it costs only about 0.13 ms more than a DM (the membership check and two more pushes).
 
 ## 11. Testing
